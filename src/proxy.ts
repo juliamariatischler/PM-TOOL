@@ -15,34 +15,48 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
-  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
-      },
-      setAll(cookiesToSet) {
-        for (const { name, value } of cookiesToSet) {
-          request.cookies.set(name, value);
-        }
-
-        response = NextResponse.next({
-          request,
-        });
-
-        for (const { name, value, options } of cookiesToSet) {
-          response.cookies.set(name, value, options);
-        }
-      },
-    },
-  });
-
-  const { data: { user } } = await supabase.auth.getUser();
-
   const pathname = request.nextUrl.pathname;
+
+  // API routes handle their own auth — don't redirect them
+  if (pathname.startsWith("/api/")) {
+    return response;
+  }
+
   const isPublicPath = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
-  if (!user && !isPublicPath) {
-    return NextResponse.redirect(new URL("/login", request.url));
+  try {
+    const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          for (const { name, value } of cookiesToSet) {
+            request.cookies.set(name, value);
+          }
+
+          response = NextResponse.next({
+            request,
+          });
+
+          for (const { name, value, options } of cookiesToSet) {
+            response.cookies.set(name, value, options);
+          }
+        },
+      },
+    });
+
+    const result = await supabase.auth.getUser();
+    const user = result.data?.user ?? null;
+
+    if (!user && !isPublicPath) {
+      return NextResponse.redirect(new URL("/login", request.url));
+    }
+  } catch {
+    // If auth check fails, let the request through — page.tsx handles the fallback
+    if (!isPublicPath) {
+      return NextResponse.redirect(new URL("/login", request.url));
+    }
   }
 
   return response;
