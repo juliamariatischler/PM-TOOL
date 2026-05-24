@@ -38,6 +38,7 @@ export function ResetPasswordForm() {
         if (sessionError) {
           setError("Ungültiger oder abgelaufener Link. Bitte fordere einen neuen an.");
         } else {
+          window.history.replaceState(null, "", "/reset-password");
           setReady(true);
         }
       });
