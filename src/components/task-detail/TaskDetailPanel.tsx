@@ -1200,8 +1200,8 @@ export function TaskDetailPanel() {
                     </div>
                   </div>
                   <Button size="sm" variant="outline" onClick={() => setDocumentDialogOpen(true)}>
-                      <Plus className="h-4 w-4" />
-                      Datei
+                    <Plus className="h-4 w-4" />
+                    Datei
                   </Button>
                 </div>
 

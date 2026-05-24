@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { SetupError } from "@/components/SetupError";
 import { getSessionUser } from "@/lib/auth";
@@ -12,7 +11,7 @@ export default async function Home() {
 
   const user = await getSessionUser();
   if (!user) {
-    redirect("/login");
+    return null;
   }
 
   return <AppShell currentUser={user} />;
