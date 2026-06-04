@@ -40,9 +40,12 @@ export function TableView({ currentUserId }: { currentUserId: string }) {
     addTaskOptimistic,
     deleteTaskOptimistic,
     setSpaces,
+    selectProject,
+    setActiveView,
   } = useAppStore();
   const [createProjectId, setCreateProjectId] = useState<string | null>(null);
   const [movingTask, setMovingTask] = useState<Task | null>(null);
+  const [createProjectOpen, setCreateProjectOpen] = useState(false);
 
   const allProjects = useMemo(
     () =>
@@ -344,8 +347,17 @@ export function TableView({ currentUserId }: { currentUserId: string }) {
                   ? filters.lifecycle === "archived"
                     ? "Aktuell ist kein Task archiviert."
                     : "Aktuell liegt kein Task im Papierkorb."
-                  : "Lege zuerst in der Sidebar einen Folder und danach ein Projekt an. Danach kannst du hier Tasks erstellen und zuweisen."}
+                  : "Erstelle ein neues Projekt, um Tasks zu verwalten."}
               </p>
+              {!isLifecycleView && (
+                <button
+                  onClick={() => setCreateProjectOpen(true)}
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#00B050] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#00963f] transition-colors"
+                >
+                  <Plus className="h-4 w-4" />
+                  Neues Projekt erstellen
+                </button>
+              )}
             </div>
           </div>
         ) : (
@@ -448,6 +460,18 @@ export function TableView({ currentUserId }: { currentUserId: string }) {
             description,
           });
           setCreateProjectId(null);
+        }}
+      />
+
+      <CreateProjectFromViewDialog
+        open={createProjectOpen}
+        spaces={spaces}
+        onClose={() => setCreateProjectOpen(false)}
+        onCreated={async (projectId) => {
+          await reloadWorkspace();
+          selectProject(projectId);
+          setActiveView("table");
+          setCreateProjectOpen(false);
         }}
       />
 
@@ -672,6 +696,138 @@ function ProjectHeader({
         </div>
       </td>
     </tr>
+  );
+}
+
+function CreateProjectFromViewDialog({
+  open,
+  spaces,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  spaces: Space[];
+  onClose: () => void;
+  onCreated: (projectId: string) => Promise<void>;
+}) {
+  const allFolders = spaces.flatMap((space) =>
+    space.folders.map((folder) => ({ ...folder, spaceName: space.name }))
+  );
+  const [name, setName] = useState("");
+  const [color, setColor] = useState("#6366f1");
+  const [folderId, setFolderId] = useState(allFolders[0]?.id ?? "");
+  const [saving, setSaving] = useState(false);
+
+  React.useEffect(() => {
+    if (open && !folderId && allFolders.length > 0) {
+      setFolderId(allFolders[0].id);
+    }
+  }, [open]);
+
+  async function handleCreate() {
+    if (!folderId || !name.trim()) return;
+    setSaving(true);
+    try {
+      const response = await fetch("/api/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name.trim(), folderId, color }),
+      });
+
+      if (!response.ok) {
+        showToast({ title: "Projekt konnte nicht erstellt werden", variant: "error" });
+        return;
+      }
+
+      const project = await response.json();
+      setName("");
+      setColor("#6366f1");
+      await onCreated(project.id);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Neues Projekt erstellen</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 px-6 pb-6">
+          {allFolders.length === 0 ? (
+            <p className="text-sm text-[#94a3c3]">
+              Erstelle zuerst einen Space und einen Folder in der Sidebar, bevor du ein Projekt anlegen kannst.
+            </p>
+          ) : (
+            <>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-gray-700">Projektname</label>
+                <input
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && handleCreate()}
+                  placeholder="z. B. Website Relaunch"
+                  autoFocus
+                  className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-[#00B050] focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-gray-700">Folder</label>
+                <select
+                  value={folderId}
+                  onChange={(e) => setFolderId(e.target.value)}
+                  className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-[#00B050] focus:outline-none"
+                >
+                  {spaces.map((space) =>
+                    space.folders.length > 0 ? (
+                      <optgroup key={space.id} label={space.name}>
+                        {space.folders.map((folder) => (
+                          <option key={folder.id} value={folder.id}>
+                            {folder.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ) : null
+                  )}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-gray-700">Farbe</label>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="color"
+                    value={color}
+                    onChange={(event) => setColor(event.target.value)}
+                    className="h-10 w-14 rounded-md border border-gray-200 bg-white p-1"
+                  />
+                  <input
+                    value={color}
+                    onChange={(event) => setColor(event.target.value)}
+                    className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm uppercase tracking-wide text-gray-600 focus:border-[#00B050] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button onClick={onClose} className="rounded-lg border border-gray-200 px-4 py-2 text-sm text-gray-600">
+                  Abbrechen
+                </button>
+                <button
+                  onClick={handleCreate}
+                  disabled={saving || !name.trim() || !folderId}
+                  className="rounded-lg bg-[#00B050] px-4 py-2 text-sm font-medium text-white disabled:opacity-60"
+                >
+                  {saving ? "Speichert..." : "Projekt erstellen"}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
